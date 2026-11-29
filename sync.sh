@@ -168,19 +168,10 @@ if command -v dconf >/dev/null 2>&1; then
     dconf dump / >"$REPO_DIR/dconf/dconf-settings.ini"
 fi
 
-# Zapret: синхронизируем только стратегии и списки, НЕ затирая шаблонный conf.env с interface=auto
-if [[ -d "$HOME/zapret-discord-youtube-linux" ]]; then
-    rsync -a --delete "$HOME/zapret-discord-youtube-linux/custom-strategies/" "$REPO_DIR/zapret/custom-strategies/"
-    rsync -a --delete "$HOME/zapret-discord-youtube-linux/user-lists/" "$REPO_DIR/zapret/user-lists/"
-fi
-
 # Системные шаблоны: санитизируем $HOME -> __USER_HOME__ и сохраняем только переносимые поля
 if [[ -r /etc/ly/startup.sh ]]; then
     sed "s|$HOME|__USER_HOME__|g" /etc/ly/startup.sh >"$REPO_DIR/system/etc/ly/startup.sh"
     chmod +x "$REPO_DIR/system/etc/ly/startup.sh"
-fi
-if [[ -r /etc/systemd/system/zapret_discord_youtube.service ]]; then
-    sed "s|$HOME|__USER_HOME__|g" /etc/systemd/system/zapret_discord_youtube.service >"$REPO_DIR/zapret/zapret_discord_youtube.service"
 fi
 [[ -r /etc/udev/rules.d/99-uinput.rules ]] && cp -a /etc/udev/rules.d/99-uinput.rules "$REPO_DIR/system/etc/udev/rules.d/99-uinput.rules"
 

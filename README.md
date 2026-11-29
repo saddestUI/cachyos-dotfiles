@@ -16,7 +16,6 @@
 * **Сеть и Bluetooth:**
   * Скрывает модуль `bluetooth` и не включает `bluetooth.service`, если нет контроллера `/sys/class/bluetooth/hci*`.
   * Виджет сети `waybar-widgets network` показывает Wi-Fi при наличии Wi-Fi адаптера и Ethernet/VPN интерфейсы на проводном ПК.
-  * `zapret-discord-youtube-linux` автоматически настраивается на активный физический сетевой интерфейс (`ip route default` / `nmcli`) и `nftables` / `iptables`.
 * **Любой пользователь и локаль:** все пути используют `$HOME`, `__USER_HOME__` и `xdg-user-dir PICTURES` (обои ставятся в `~/Изображения/wallpapers` или `~/Pictures/wallpapers`).
 
 ## Стек и компоненты
@@ -25,7 +24,7 @@
 * **Блокировка и простой:** `hyprlock` + `hypridle` (на ноутбуках плавное затухание через `smooth-brightness`, блокировка, DPMS, сон, `inhibit_sleep = 3`).
 * **Вход в систему (`ly`):** `/etc/ly/config.ini` и `/etc/ly/startup.sh` с палитрой `wallfx` для TTY; при установке автоматически отключает предыдущий display manager и активирует `ly@tty2.service`.
 * **Браузер:** конфиг **Betterfox** ([firefox/user.js](firefox/user.js)) со Smoothfox.
-* **Сеть и софт:** `zapret-discord-youtube-linux`, `WordCraft`, `ArtCraft Launcher` *(пакеты `DeckCraft` / `GridCraft` / `PDFCraft` устанавливаются внутри ArtCraft Launcher)*, `dconf`, `samloader`, правило udev `99-uinput.rules`. При установке автоматически удаляются предустановленные `micro`, `meld` и `alacritty` (включая `cachyos-micro-settings` и `cachyos-alacritty-config`), а временные кэши пакетов (`~/.cache/yay`, `pacman -Sc`) очищаются.
+* **Софт и утилиты:** `WordCraft`, `ArtCraft Launcher` *(пакеты `DeckCraft` / `GridCraft` / `PDFCraft` устанавливаются внутри ArtCraft Launcher)*, `dconf`, `samloader`, правило udev `99-uinput.rules`. При установке автоматически удаляются предустановленные `micro`, `meld` и `alacritty` (включая `cachyos-micro-settings` и `cachyos-alacritty-config`), а временные кэши пакетов (`~/.cache/yay`, `pacman -Sc`) очищаются.
 
 ## Установка на чистой системе
 ```bash
@@ -40,7 +39,6 @@ cd ~/cachyos-dotfiles
 * `--skip-packages` — пропустить установку пакетов через `pacman`/`yay`.
 * `--rebuild` — пересобрать все Rust-утилиты (`wallfx`, `smooth-brightness`, `waybar-widgets`, `asura-launcher`) и `druncalc.so` из исходников.
 * `--no-system` — не трогать `/etc` и системные `systemd`-юниты.
-* `--no-zapret` — не клонировать и не настраивать `zapret-discord-youtube-linux`.
 * `--only-firefox` — накатить только `firefox/user.js` в профиль Firefox.
 * `--dry-run` — диагностический вывод без изменений в системе.
 

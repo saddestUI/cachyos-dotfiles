@@ -12,7 +12,6 @@ CORE_ONLY=false
 SKIP_PACKAGES=false
 REBUILD=false
 NO_SYSTEM=false
-NO_ZAPRET=false
 ONLY_FIREFOX=false
 DRY_RUN=false
 
@@ -29,7 +28,6 @@ usage() {
   --skip-packages   Не устанавливать пакеты через pacman и yay
   --rebuild         Пересобрать все Rust-утилиты и druncalc.so из исходников
   --no-system       Не менять /etc и системные systemd-юниты (без sudo для /etc)
-  --no-zapret       Не клонировать и не настраивать zapret-discord-youtube-linux
   --only-firefox    Установить только Betterfox user.js в профиль Firefox
   --dry-run         Показать определённый профиль железа, пакеты и изменения без записи
   -h, --help        Показать эту справку
@@ -42,7 +40,6 @@ while [[ $# -gt 0 ]]; do
         --skip-packages) SKIP_PACKAGES=true ;;
         --rebuild)       REBUILD=true ;;
         --no-system)     NO_SYSTEM=true ;;
-        --no-zapret)     NO_ZAPRET=true ;;
         --only-firefox)  ONLY_FIREFOX=true ;;
         --dry-run)       DRY_RUN=true ;;
         -h|--help)       usage; exit 0 ;;
@@ -165,57 +162,6 @@ detect_bluetooth() {
     fi
 }
 
-is_virtual_iface() {
-    case "$1" in
-        lo|tun*|tap*|wg*|tailscale*|docker*|br-*|veth*|virbr*) return 0 ;;
-        *) return 1 ;;
-    esac
-}
-
-detect_net_iface() {
-    local iface=""
-    if command -v ip >/dev/null 2>&1; then
-        while IFS= read -r cand; do
-            [[ -n "$cand" ]] || continue
-            if ! is_virtual_iface "$cand"; then
-                iface="$cand"
-                break
-            fi
-        done < <(ip -o route show default 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev"){print $(i+1); break}}' || true)
-    fi
-
-    if [[ -z "$iface" ]] && command -v nmcli >/dev/null 2>&1; then
-        iface=$(nmcli -t -f DEVICE,TYPE,STATE dev status 2>/dev/null \
-            | awk -F: '($2=="ethernet" || $2=="wifi") && $3 ~ /^connected/ {print $1; exit}' || true)
-        if [[ -z "$iface" ]]; then
-            iface=$(nmcli -t -f DEVICE,TYPE dev status 2>/dev/null \
-                | awk -F: '($2=="ethernet" || $2=="wifi") {print $1; exit}' || true)
-        fi
-    fi
-
-    if [[ -z "$iface" ]] && [[ -d /sys/class/net ]]; then
-        local d b
-        for d in /sys/class/net/*; do
-            b=$(basename "$d")
-            is_virtual_iface "$b" && continue
-            iface="$b"
-            break
-        done
-    fi
-
-    echo "${iface:-auto}"
-}
-
-detect_fw_backend() {
-    if command -v nft >/dev/null 2>&1; then
-        echo "nftables"
-    elif command -v iptables >/dev/null 2>&1; then
-        echo "iptables"
-    else
-        echo "nftables"
-    fi
-}
-
 detect_pictures_dir() {
     local dir=""
     if command -v xdg-user-dir >/dev/null 2>&1; then
@@ -327,8 +273,6 @@ BAT_DEV=$(detect_battery || true)
 AC_DEV=$(detect_ac || true)
 BACKLIGHT_DEV=$(detect_backlight || true)
 HAS_BT=$(detect_bluetooth)
-NET_IFACE=$(detect_net_iface)
-FW_BACKEND=$(detect_fw_backend)
 PICTURES_DIR=$(detect_pictures_dir)
 
 FORM_FACTOR="Десктоп"
@@ -343,7 +287,6 @@ echo "  GPU:              nvidia=$HAS_NVIDIA amd=$HAS_AMD_GPU intel=$HAS_INTEL_G
 echo "  Батарея / AC:     ${BAT_DEV:-нет} / ${AC_DEV:-нет}"
 echo "  Подсветка:        ${BACKLIGHT_DEV:-нет}"
 echo "  Bluetooth:        $HAS_BT"
-echo "  Сеть / Firewall:  $NET_IFACE / $FW_BACKEND"
 echo "  Изображения:      $PICTURES_DIR"
 
 if $DRY_RUN; then
@@ -370,12 +313,9 @@ if $DRY_RUN; then
     echo "  hypr/host.lua:        nvidia_only=$NVIDIA_ONLY"
     echo "  hypr/hypridle.conf:   backlight_listener=${BACKLIGHT_DEV:-off}"
     echo "  fastfetch:            battery_module=${BAT_DEV:-off}"
-    if ! $NO_ZAPRET; then
-        echo "  zapret/conf.env:      interface=$NET_IFACE, firewall_backend=$FW_BACKEND"
-    fi
     if ! $NO_SYSTEM; then
         echo "  /etc/ly/config.ini:   battery_id=${BAT_DEV:-null}, brightness_keys=$([[ -n "$BACKLIGHT_DEV" ]] && echo F5/F6 || echo null)"
-        echo "  systemd services:     ly@tty2.service, nvidia-power=$HAS_NVIDIA, bluetooth=$HAS_BT, zapret=$(! $NO_ZAPRET && echo true || echo false)"
+        echo "  systemd services:     ly@tty2.service, nvidia-power=$HAS_NVIDIA, bluetooth=$HAS_BT"
     fi
     echo "  очистка кэша:         yay/pacman=$(! $SKIP_PACKAGES && echo true || echo false), cargo-registry=$REBUILD"
     exit 0
@@ -598,42 +538,7 @@ if command -v fc-cache >/dev/null 2>&1; then
 fi
 
 # ---------------------------------------------------------------------------
-# 5. Zapret
-# ---------------------------------------------------------------------------
-ZAPRET_DIR="$HOME/zapret-discord-youtube-linux"
-if ! $NO_ZAPRET; then
-    if [[ ! -d "$ZAPRET_DIR/.git" ]]; then
-        log "Клонирование zapret-discord-youtube-linux..."
-        git clone https://github.com/Sergeydigl3/zapret-discord-youtube-linux.git "$ZAPRET_DIR" || warn "Не удалось клонировать zapret"
-    fi
-    if [[ -d "$ZAPRET_DIR" ]]; then
-        if [[ ! -x "$ZAPRET_DIR/nfqws" || ! -d "$ZAPRET_DIR/zapret-latest" ]]; then
-            log "Загрузка зависимостей zapret (nfqws и стратегии)..."
-            (cd "$ZAPRET_DIR" && bash ./service.sh download-deps --default) || warn "Не удалось скачать зависимости zapret"
-        fi
-        mkdir -p "$ZAPRET_DIR/custom-strategies" "$ZAPRET_DIR/user-lists"
-        cp -f "$REPO_DIR/zapret/custom-strategies/"* "$ZAPRET_DIR/custom-strategies/" 2>/dev/null || true
-        cp -f "$REPO_DIR/zapret/user-lists/"* "$ZAPRET_DIR/user-lists/" 2>/dev/null || true
-        chmod 644 "$ZAPRET_DIR/user-lists/"* 2>/dev/null || true
-        if [[ -d "$ZAPRET_DIR/zapret-latest/lists" ]]; then
-            for f in "$ZAPRET_DIR/user-lists/"*; do
-                [[ -f "$f" ]] && ln -f "$f" "$ZAPRET_DIR/zapret-latest/lists/" 2>/dev/null || true
-            done
-        fi
-        cat >"$ZAPRET_DIR/conf.env" <<EOF
-interface=$NET_IFACE
-gamefiltertcp=true
-gamefilterudp=true
-strategy=general_alt11.bat
-firewall_backend=$FW_BACKEND
-EOF
-    fi
-else
-    log "Пропуск zapret (--no-zapret)."
-fi
-
-# ---------------------------------------------------------------------------
-# 6. Системные настройки (/etc) и systemd
+# 5. Системные настройки (/etc) и systemd
 # ---------------------------------------------------------------------------
 if ! $NO_SYSTEM; then
     log "Установка системных конфигов /etc..."
@@ -683,16 +588,6 @@ PY
 
     sudo udevadm control --reload-rules && sudo udevadm trigger || true
 
-    if ! $NO_ZAPRET && [[ -f "$REPO_DIR/zapret/zapret_discord_youtube.service" && -d "$ZAPRET_DIR" ]]; then
-        tmp_zapret_unit="$(mktemp)"
-        cp "$REPO_DIR/zapret/zapret_discord_youtube.service" "$tmp_zapret_unit"
-        replace_user_home_placeholder "$tmp_zapret_unit"
-        sudo install -Dm644 "$tmp_zapret_unit" /etc/systemd/system/zapret_discord_youtube.service
-        rm -f "$tmp_zapret_unit"
-        sudo systemctl daemon-reload
-        sudo systemctl enable zapret_discord_youtube.service || true
-    fi
-
     if systemctl list-unit-files 'ly@.service' >/dev/null 2>&1; then
         # Отключить конфликтующий DM (sddm/gdm/lightdm/greetd и т.д.), если был включён
         if cur_dm=$(systemctl read-link /etc/systemd/system/display-manager.service 2>/dev/null); then
@@ -728,7 +623,7 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# 7. Пользовательские сервисы и живое применение темы/окружения
+# 6. Пользовательские сервисы и живое применение темы/окружения
 # ---------------------------------------------------------------------------
 if systemctl --user status >/dev/null 2>&1; then
     systemctl --user disable --now hyprpolkitagent.service >/dev/null 2>&1 || true
@@ -767,7 +662,7 @@ if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
 fi
 
 # ---------------------------------------------------------------------------
-# 8. Очистка временных кэшей после установки
+# 7. Очистка временных кэшей после установки
 # ---------------------------------------------------------------------------
 if ! $SKIP_PACKAGES; then
     log "Очистка временного кэша пакетов..."
